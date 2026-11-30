@@ -1,0 +1,77 @@
+
+.team-page {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.team-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.team-heading h2 {
+  margin: 0 0 6px;
+}
+
+.team-table-card {
+  border-radius: 10px;
+}
+
+.team-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.team-filters .ant-input-affix-wrapper {
+  max-width: 350px;
+}
+
+.team-filters .ant-select {
+  min-width: 160px;
+}
+
+.team-member-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.team-member-info .ant-typography {
+  margin: 0;
+}
+
+.member-task-card {
+  height: 100%;
+  border-radius: 9px;
+}
+
+.member-task-stats {
+  margin-top: 20px;
+}
+
+@media (max-width: 600px) {
+  .team-heading {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .team-heading button {
+    width: 100%;
+  }
+
+  .team-filters {
+    flex-direction: column;
+  }
+
+  .team-filters .ant-input-affix-wrapper,
+  .team-filters .ant-select {
+    max-width: 100%;
+    width: 100%;
+  }
+}

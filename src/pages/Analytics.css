@@ -1,0 +1,59 @@
+
+.analytics-page {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+
+.analytics-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.analytics-heading h2 {
+  margin: 0 0 6px;
+}
+
+.analytics-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.analytics-page .ant-card {
+  border-radius: 10px;
+}
+
+.analytics-page .ant-card-head-title {
+  font-weight: 600;
+}
+
+.analytics-page .recharts-responsive-container {
+  min-width: 0;
+}
+
+.analytics-overdue-date {
+  color: var(--tf-error);
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .analytics-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .analytics-filters {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .analytics-filters .ant-picker,
+  .analytics-filters .ant-select {
+    width: 100%;
+  }
+}

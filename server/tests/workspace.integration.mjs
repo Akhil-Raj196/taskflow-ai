@@ -1,0 +1,102 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import pg from "pg";
+
+const base = process.env.TEST_API_URL || "http://localhost:55881";
+const origin = process.env.TEST_CLIENT_ORIGIN || "http://localhost:5173";
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const password = "Test-password-123456";
+const call = (path, {method="GET",body,cookie,requestOrigin=origin}={}) => fetch(`${base}/api${path}`, {method,headers:{Origin:requestOrigin,...(body?{"Content-Type":"application/json"}:{}),...(cookie?{Cookie:cookie}:{})},body:body?JSON.stringify(body):undefined});
+async function register(role) {
+  const email=`${randomUUID()}@example.com`;
+  const response=await call("/auth/register",{method:"POST",body:{name:role,email,password}});
+  assert.equal(response.status,201);
+  const json=await response.json();
+  if(role!=="member") await pool.query("UPDATE users SET role=$1 WHERE id=$2",[role,json.user.id]);
+  return {id:json.user.id,cookie:response.headers.get("set-cookie")};
+}
+const project={name:"Project",description:"",status:"Planning",priority:"Medium",startDate:"2026-01-01",dueDate:"2026-12-01"};
+const makeTask=(projectId,assigneeId,title)=>({projectId,title,description:"",assigneeId,status:"To Do",priority:"Medium",startDate:null,dueDate:"2026-12-01"});
+
+test("project and task access, assignment and dependency cycles", async () => {
+  try {
+    const admin=await register("admin"), manager=await register("manager"), member=await register("member"), outsider=await register("member");
+    assert.equal((await call("/projects")).status,401);
+    assert.equal((await call("/users",{cookie:member.cookie})).status,403);
+    assert.equal((await call("/users",{cookie:admin.cookie})).status,200);
+    assert.equal((await call(`/users/${admin.id}/role`,{method:"PATCH",cookie:admin.cookie,body:{role:"member"}})).status,400);
+    assert.equal((await call("/projects",{method:"POST",body:project,cookie:member.cookie})).status,403);
+    assert.equal((await call("/projects",{method:"POST",body:project,cookie:admin.cookie,requestOrigin:"https://bad.example"})).status,403);
+    let response=await call("/projects",{method:"POST",body:project,cookie:admin.cookie});
+    assert.equal(response.status,201);const projectId=(await response.json()).data.id;
+    assert.equal((await call(`/projects/${projectId}`,{cookie:outsider.cookie})).status,404);
+    let snapshot=await call("/workspace",{cookie:outsider.cookie});assert.equal(snapshot.status,200);
+    assert.equal((await snapshot.json()).data.projects.length,0);
+    for(const [user,role] of [[manager,"manager"],[member,"member"]]) {
+      response=await call(`/projects/${projectId}/members/${user.id}`,{method:"PUT",body:{role},cookie:admin.cookie});assert.equal(response.status,200);
+    }
+    assert.equal((await call(`/projects/${projectId}/events`,{cookie:outsider.cookie})).status,404);
+    assert.equal((await call(`/projects/${projectId}/members/${outsider.id}`,{method:"PUT",body:{role:"member"},cookie:admin.cookie})).status,200);
+    const outsiderController=new AbortController();
+    const outsiderStream=await fetch(`${base}/api/events`,{headers:{Origin:origin,Cookie:outsider.cookie},signal:outsiderController.signal});
+    assert.equal(outsiderStream.status,200);const outsiderReader=outsiderStream.body.getReader();await outsiderReader.read();
+    const controller=new AbortController();
+    const stream=await fetch(`${base}/api/events`,{headers:{Origin:origin,Cookie:member.cookie},signal:controller.signal});
+    assert.equal(stream.status,200);const reader=stream.body.getReader();await reader.read();
+    response=await call("/tasks",{method:"POST",body:makeTask(projectId,member.id,"Assigned"),cookie:manager.cookie});
+    assert.equal(response.status,201);const first=(await response.json()).data.id;
+    const event=await reader.read();assert.match(new TextDecoder().decode(event.value),/event: task.created/);assert.match(new TextDecoder().decode(event.value),new RegExp(first));controller.abort();
+    const unexpected=await Promise.race([outsiderReader.read().then(()=>true).catch(()=>false),new Promise((resolve)=>setTimeout(()=>resolve(false),150))]);
+    assert.equal(unexpected,false);outsiderController.abort();
+    response=await call("/tasks",{method:"POST",body:makeTask(projectId,null,"Other"),cookie:manager.cookie});
+    assert.equal(response.status,201);const second=(await response.json()).data.id;
+    response=await call(`/tasks?projectId=${projectId}`,{cookie:member.cookie});assert.equal(response.status,200);
+    assert.deepEqual((await response.json()).data.map((task)=>task.id),[first]);
+    assert.equal((await call(`/tasks/${second}`,{cookie:member.cookie})).status,404);
+    assert.equal((await call(`/tasks/${first}`,{method:"PUT",body:makeTask(projectId,member.id,"Changed"),cookie:member.cookie})).status,404);
+    response=await call(`/tasks/${first}/dependencies`,{method:"PUT",body:{dependencies:[second]},cookie:manager.cookie});assert.equal(response.status,200);
+    response=await call(`/tasks/${second}/dependencies`,{method:"PUT",body:{dependencies:[first]},cookie:manager.cookie});assert.equal(response.status,400);
+    snapshot=await call("/workspace",{cookie:member.cookie});assert.equal(snapshot.status,200);
+    const memberWorkspace=(await snapshot.json()).data;assert.deepEqual(memberWorkspace.tasks.map((t)=>t.id),[first]);
+    assert.equal(memberWorkspace.tasks[0].blocked,true);assert.deepEqual(memberWorkspace.tasks[0].dependencies,[]);
+    snapshot=await call("/workspace",{cookie:outsider.cookie});assert.equal(snapshot.status,200);assert.equal((await snapshot.json()).data.tasks.length,0);
+    response=await call(`/projects/${projectId}/progress`,{cookie:manager.cookie});assert.equal(response.status,200);
+    assert.deepEqual(((await response.json()).data),{total:2,completed:0,pending:1,inProgress:0,blocked:1,percent:0,milestones:{total:0,completed:0}});
+    response=await call(`/projects/${projectId}/progress`,{cookie:member.cookie});assert.equal(response.status,200);
+    assert.equal((await response.json()).data.total,1);
+    const notifications=await pool.query("SELECT count(*)::integer AS count FROM notifications WHERE recipient_id=$1 AND task_id=$2",[member.id,first]);
+    assert.equal(notifications.rows[0].count,1);
+    const date=(await pool.query("SELECT CURRENT_DATE::text AS today")).rows[0].today;
+    const updated={...makeTask(projectId,member.id,"Assigned"),dueDate:date};
+    response=await call(`/tasks/${first}`,{method:"PUT",cookie:manager.cookie,body:updated});assert.equal(response.status,200);
+    const concurrent=await Promise.all([call("/notifications",{cookie:member.cookie}),call("/notifications",{cookie:member.cookie})]);
+    response=concurrent[0];assert.equal(response.status,200);assert.equal(concurrent[1].status,200);
+    const reminder=(await response.json()).data.find((item)=>item.taskId===first&&item.type==="reminder");assert.ok(reminder);
+    assert.equal((await call(`/notifications/${reminder.id}`,{method:"DELETE",cookie:outsider.cookie})).status,404);
+    assert.equal((await call(`/notifications/${reminder.id}`,{method:"DELETE",cookie:member.cookie})).status,200);
+    response=await call("/notifications",{cookie:member.cookie});assert.ok(!(await response.json()).data.some((item)=>item.id===reminder.id||item.taskId===first&&item.type==="reminder"));
+    assert.equal((await call("/notifications/settings",{method:"PUT",cookie:member.cookie,body:{reminderDays:7}})).status,200);
+    response=await call("/notifications",{cookie:member.cookie});
+    const sevenDay=(await response.json()).data.filter((item)=>item.taskId===first&&item.type==="reminder");assert.equal(sevenDay.length,1);
+    assert.equal((await call("/notifications/settings",{method:"PUT",cookie:member.cookie,body:{reminderDays:1}})).status,200);
+    response=await call("/notifications",{cookie:member.cookie});
+    const oneDay=(await response.json()).data.filter((item)=>item.taskId===first&&item.type==="reminder");assert.equal(oneDay.length,1);assert.notEqual(oneDay[0].id,sevenDay[0].id);
+    response=await call(`/tasks/${first}/subtasks`,{method:"POST",cookie:manager.cookie,body:{title:"Part",completed:false}});assert.equal(response.status,201);
+    assert.equal((await call(`/tasks/${first}/subtasks`,{method:"POST",cookie:member.cookie,body:{title:"Part",completed:false}})).status,404);
+    response=await call(`/tasks/${first}/comments`,{method:"POST",cookie:member.cookie,body:{body:"Discuss this task"}});assert.equal(response.status,201);
+    const commentId=(await response.json()).data.id;
+    assert.equal((await call(`/tasks/${first}/comments/${commentId}`,{method:"PUT",cookie:manager.cookie,body:{body:"Other author"}})).status,404);
+    assert.equal((await call(`/tasks/${first}/comments/${commentId}`,{method:"PUT",cookie:member.cookie,body:{body:"Edited"}})).status,200);
+    assert.equal((await call(`/tasks/${first}/comments`,{cookie:outsider.cookie})).status,404);
+    response=await call("/milestones",{method:"POST",cookie:manager.cookie,body:{projectId,title:"Launch",description:"",status:"Completed",startDate:"2026-01-01",dueDate:"2026-01-02"}});assert.equal(response.status,201);
+    response=await call(`/projects/${projectId}/activity`,{cookie:member.cookie});assert.equal(response.status,200);
+    const activities=(await response.json()).data;assert.ok(activities.some((item)=>item.action==="milestone completed"));assert.ok(!activities.some((item)=>item.targetId===second));
+    assert.equal((await call(`/projects/${projectId}`,{method:"DELETE",cookie:manager.cookie})).status,403);
+    assert.equal((await call(`/projects/${projectId}/members/${member.id}`,{method:"DELETE",cookie:admin.cookie})).status,200);
+    assert.equal((await call(`/tasks/${first}`,{cookie:member.cookie})).status,404);
+    snapshot=await call("/workspace",{cookie:member.cookie});assert.equal((await snapshot.json()).data.projects.length,0);
+    response=await call("/notifications",{cookie:member.cookie});assert.equal(response.status,200);
+    assert.ok(!(await response.json()).data.some((item)=>item.taskId===first));
+  } finally {await pool.end();}
+});

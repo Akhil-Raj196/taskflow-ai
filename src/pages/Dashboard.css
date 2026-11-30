@@ -1,0 +1,67 @@
+
+.dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.dashboard-welcome {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.dashboard-welcome h2 {
+  margin: 0 0 6px;
+}
+
+.stat-card {
+  height: 120px;
+  border-radius: 10px;
+}
+
+.stat-icon {
+  width: 48px;
+  height: 48px;
+  background: var(--tf-surface-muted);
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+}
+
+.stat-card h2 {
+  margin: 4px 0 0;
+}
+
+.dashboard-section {
+  margin-bottom: 0;
+}
+
+.dashboard-card {
+  height: 100%;
+  border-radius: 10px;
+}
+
+.project-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.task-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (max-width: 768px) {
+  .dashboard-welcome {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

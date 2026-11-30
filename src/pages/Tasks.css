@@ -1,0 +1,73 @@
+
+.tasks-page {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.tasks-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.tasks-heading h2 {
+  margin: 0 0 6px;
+}
+
+.tasks-table-card {
+  border-radius: 10px;
+}
+
+.tasks-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.tasks-filters .ant-input-affix-wrapper {
+  max-width: 320px;
+}
+
+.tasks-filters .ant-select {
+  min-width: 150px;
+}
+
+.task-title-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.task-title-cell .ant-typography-secondary {
+  font-size: 12px;
+}
+
+.overdue-date {
+  color: var(--tf-error);
+  font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .tasks-heading {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .tasks-heading button {
+    width: 100%;
+  }
+
+  .tasks-filters {
+    flex-direction: column;
+  }
+
+  .tasks-filters .ant-input-affix-wrapper,
+  .tasks-filters .ant-select {
+    max-width: 100%;
+    width: 100%;
+  }
+}

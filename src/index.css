@@ -1,0 +1,15 @@
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--tf-font-family);
+  color: var(--tf-text);
+  background: var(--tf-background);
+}
+
+#root {
+  min-height: 100vh;
+}
