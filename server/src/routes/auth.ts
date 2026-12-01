@@ -16,7 +16,7 @@ const passwordChange = z.object({ currentPassword: z.string().min(1).max(72).ref
 const passwordChangeFromLogin = passwordChange.extend({ email });
 const resetPassword = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/), newPassword: password });
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
-const cookieOptions = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict" as const, path: "/", maxAge: sessionMs };
+const cookieOptions = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "none" as const, path: "/", maxAge: sessionMs };
 export type User = { id: string; name: string; email: string; role: string; avatar_url: string | null };
 
 function originAllowed(req: Request, res: Response, next: NextFunction): void {
