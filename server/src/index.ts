@@ -18,6 +18,7 @@ import { requireOrigin, requireUser } from "./middleware/access.js";
 import { subscribe } from "./events.js";
 
 const app = express();
+app.set("trust proxy", 1);
 app.disable("x-powered-by");
 
 const port = Number(process.env.PORT) || 5000;
